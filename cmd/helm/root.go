@@ -164,7 +164,7 @@ func newRootCmd(actionConfig *action.Configuration, out io.Writer, args []string
 		newCreateCmd(out),
 		newDependencyCmd(actionConfig, out),
 		newPullCmd(actionConfig, out),
-		newShowCmd(actionConfig, out),
+		newShowCmd(out),
 		newLintCmd(out),
 		newPackageCmd(actionConfig, out),
 		newRepoCmd(out),

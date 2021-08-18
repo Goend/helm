@@ -21,10 +21,12 @@ import (
 	"io"
 	"log"
 
+	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
 	"helm.sh/helm/v3/cmd/helm/require"
 	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v3/pkg/chart/loader"
 )
 
 const showDesc = `
@@ -56,8 +58,9 @@ This command inspects a chart (directory, file, or URL) and displays the content
 of the CustomResourceDefinition files
 `
 
-func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
-	client := action.NewShowWithConfig(action.ShowAll, cfg)
+func newShowCmd(out io.Writer) *cobra.Command {
+	client := action.NewShow(action.ShowAll)
+	var key string
 
 	showCommand := &cobra.Command{
 		Use:               "show",
@@ -83,6 +86,10 @@ func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		Args:              require.ExactArgs(1),
 		ValidArgsFunction: validArgsFunc,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			//CheckKey
+			if !loader.CheckKey(key) {
+				return errors.New("Unauthorized operation.")
+			}
 			client.OutputFormat = action.ShowAll
 			err := addRegistryClient(client)
 			if err != nil {
@@ -104,6 +111,10 @@ func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		Args:              require.ExactArgs(1),
 		ValidArgsFunction: validArgsFunc,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			//CheckKey
+			if !loader.CheckKey(key) {
+				return errors.New("Unauthorized operation.")
+			}
 			client.OutputFormat = action.ShowValues
 			err := addRegistryClient(client)
 			if err != nil {
@@ -125,6 +136,10 @@ func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		Args:              require.ExactArgs(1),
 		ValidArgsFunction: validArgsFunc,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			//CheckKey
+			if !loader.CheckKey(key) {
+				return errors.New("Unauthorized operation.")
+			}
 			client.OutputFormat = action.ShowChart
 			err := addRegistryClient(client)
 			if err != nil {
@@ -146,6 +161,10 @@ func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		Args:              require.ExactArgs(1),
 		ValidArgsFunction: validArgsFunc,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			//CheckKey
+			if !loader.CheckKey(key) {
+				return errors.New("Unauthorized operation.")
+			}
 			client.OutputFormat = action.ShowReadme
 			err := addRegistryClient(client)
 			if err != nil {
@@ -186,6 +205,7 @@ func newShowCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		addShowFlags(subCmd, client)
 		showCommand.AddCommand(subCmd)
 	}
+	showCommand.Flags().StringVar(&key, "key", "", "key for authorization operation")
 
 	return showCommand
 }
