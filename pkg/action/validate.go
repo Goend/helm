@@ -20,7 +20,6 @@ import (
 	"fmt"
 
 	"github.com/pkg/errors"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/cli-runtime/pkg/resource"
@@ -45,19 +44,19 @@ func existingResourceConflict(resources kube.ResourceList, releaseName, releaseN
 			return err
 		}
 
-		helper := resource.NewHelper(info.Client, info.Mapping)
-		existing, err := helper.Get(info.Namespace, info.Name)
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return nil
-			}
-			return errors.Wrapf(err, "could not get information about the resource %s", resourceString(info))
-		}
+		// helper := resource.NewHelper(info.Client, info.Mapping)
+		// existing, err := helper.Get(info.Namespace, info.Name)
+		// if err != nil {
+		// 	if apierrors.IsNotFound(err) {
+		// 		return nil
+		// 	}
+		// 	return errors.Wrapf(err, "could not get information about the resource %s", resourceString(info))
+		// }
 
 		// Allow adoption of the resource if it is managed by Helm and is annotated with correct release name and namespace.
-		if err := checkOwnership(existing, releaseName, releaseNamespace); err != nil {
-			return fmt.Errorf("%s exists and cannot be imported into the current release: %s", resourceString(info), err)
-		}
+		// if err := checkOwnership(existing, releaseName, releaseNamespace); err != nil {
+		// 	return fmt.Errorf("%s exists and cannot be imported into the current release: %s", resourceString(info), err)
+		// }
 
 		requireUpdate.Append(info)
 		return nil
