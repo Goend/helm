@@ -21,12 +21,12 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gosuri/uitable"
 	"github.com/spf13/cobra"
 
-	"helm.sh/helm/v3/cmd/helm/require"
 	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/cli/output"
 	"helm.sh/helm/v3/pkg/release"
@@ -68,7 +68,6 @@ func newListCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 		Short:             "list releases",
 		Long:              listHelp,
 		Aliases:           []string{"ls"},
-		Args:              require.NoArgs,
 		ValidArgsFunction: noCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if client.AllNamespaces {
@@ -76,6 +75,11 @@ func newListCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 					return err
 				}
 			}
+
+			if len(args) > 0 {
+				client.Filter = strings.Join(args, " ")
+			}
+
 			client.SetStateMask()
 
 			results, err := client.Run()
