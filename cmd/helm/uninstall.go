@@ -42,6 +42,7 @@ uninstalling them.
 
 func newUninstallCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 	var key string
+	var purge bool
 	client := action.NewUninstall(cfg)
 
 	cmd := &cobra.Command{
@@ -66,7 +67,6 @@ func newUninstallCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 				return err
 			}
 			for i := 0; i < len(args); i++ {
-
 				r, err := cfg.Releases.Last(args[i])
 				if err != nil {
 					return err
@@ -75,7 +75,6 @@ func newUninstallCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 					return err
 				}
 				settings.SetNamespace(r.Namespace)
-
 				res, err := client.Run(args[i])
 				if err != nil {
 					return err
@@ -99,6 +98,7 @@ func newUninstallCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 	f.DurationVar(&client.Timeout, "timeout", 300*time.Second, "time to wait for any individual Kubernetes operation (like Jobs for hooks)")
 	f.StringVar(&client.Description, "description", "", "add a custom description")
 	f.StringVar(&key, "key", "", "key for authorization operation")
+	f.BoolVar(&purge, "purge", false, "Just compatible with v2, Actually do nothing")
 
 	return cmd
 }
