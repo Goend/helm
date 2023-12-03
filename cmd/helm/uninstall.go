@@ -18,10 +18,12 @@ package main
 
 import (
 	"fmt"
-	"github.com/spf13/cobra"
 	"io"
+	"os"
 	"time"
-	
+
+	"github.com/spf13/cobra"
+
 	"github.com/pkg/errors"
 	"helm.sh/helm/v3/cmd/helm/require"
 	"helm.sh/helm/v3/pkg/action"
@@ -60,7 +62,19 @@ func newUninstallCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 			if !loader.CheckDeleteKey(key) {
 				return errors.New("Unauthorized operation.")
 			}
+			if err := cfg.Init(settings.RESTClientGetter(), "", os.Getenv("HELM_DRIVER"), debug); err != nil {
+				return err
+			}
 			for i := 0; i < len(args); i++ {
+
+				r, err := cfg.Releases.Last(args[i])
+				if err != nil {
+					return err
+				}
+				if err := cfg.Init(settings.RESTClientGetter(), r.Namespace, os.Getenv("HELM_DRIVER"), debug); err != nil {
+					return err
+				}
+				settings.SetNamespace(r.Namespace)
 
 				res, err := client.Run(args[i])
 				if err != nil {
