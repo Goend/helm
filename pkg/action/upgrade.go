@@ -20,10 +20,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/ioutil"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/pkg/errors"
 	helmtime "helm.sh/helm/v3/pkg/time"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -318,6 +323,45 @@ func (u *Upgrade) performUpgrade(ctx context.Context, originalRelease, upgradedR
 		current.Append(r)
 		return nil
 	})
+
+	b := bytes.NewBuffer(nil)
+	for _, hook := range upgradedRelease.Hooks {
+		name := uuid.New().String()
+		filePath := filepath.Join("/tmp", name)
+		if ioutil.WriteFile(filePath, []byte(hook.Manifest), 0644) != nil {
+			return nil, errors.Wrapf(err, "failed create tmp file %s to convert", filePath)
+		}
+
+		convertCmd := exec.Command("kubectl-convert", "-f", filePath)
+		output, err := convertCmd.Output()
+		if err != nil {
+			err1 := os.Remove(filePath)
+			if err1 != nil {
+				u.cfg.Log("remove %s failed", filePath)
+			}
+			return nil, errors.Wrap(err, "failed converting api version which is deleted in k8s")
+		}
+
+		err = os.Remove(filePath)
+		if err != nil {
+			u.cfg.Log("remove %s failed", filePath)
+		}
+		fmt.Fprintf(b, "---\n# Source: %s\n%s\n", hook.Name, string(output))
+	}
+
+	hookResourceList, err := u.cfg.KubeClient.Build(b, false)
+	if err != nil {
+		return upgradedRelease, errors.Wrap(err, "unable to build kubernetes objects from new release manifest")
+	}
+
+	for _, hookResource := range hookResourceList {
+		for i, currentResource := range current {
+			if objectKey(currentResource) == objectKey(hookResource) {
+				current = append(current[:i], current[i+1:]...)
+				break
+			}
+		}
+	}
 
 	if u.DryRun {
 		u.cfg.Log("dry run for %s", upgradedRelease.Name)
