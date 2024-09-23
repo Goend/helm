@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/gosuri/uitable"
 	"github.com/spf13/cobra"
@@ -133,13 +134,13 @@ func newListCmd(cfg *action.Configuration, out io.Writer) *cobra.Command {
 }
 
 type releaseElement struct {
-	Name       string `json:"name"`
-	Namespace  string `json:"namespace"`
-	Revision   string `json:"revision"`
-	Updated    string `json:"updated"`
-	Status     string `json:"status"`
-	Chart      string `json:"chart"`
-	AppVersion string `json:"app_version"`
+	Name       string `json:"Name"`
+	Namespace  string `json:"Namespace"`
+	Revision   string `json:"Revision"`
+	Updated    string `json:"Updated"`
+	Status     string `json:"Status"`
+	Chart      string `json:"Chart"`
+	AppVersion string `json:"App_version"`
 }
 
 type releaseListWriter struct {
@@ -165,7 +166,9 @@ func newReleaseListWriter(releases []*release.Release, timeFormat string, noHead
 			if timeFormat != "" {
 				t = tspb.Format(timeFormat)
 			} else {
-				t = tspb.String()
+				// t = tspb.String()
+				// 时间格式和 v2 一致
+				t = tspb.Format(time.ANSIC)
 			}
 		}
 		element.Updated = t
@@ -178,10 +181,10 @@ func newReleaseListWriter(releases []*release.Release, timeFormat string, noHead
 func (r *releaseListWriter) WriteTable(out io.Writer) error {
 	table := uitable.New()
 	if !r.noHeaders {
-		table.AddRow("NAME", "NAMESPACE", "REVISION", "UPDATED", "STATUS", "CHART", "APP VERSION")
+		table.AddRow("NAME", "REVISION", "UPDATED", "STATUS", "CHART", "APP VERSION", "NAMESPACE")
 	}
 	for _, r := range r.releases {
-		table.AddRow(r.Name, r.Namespace, r.Revision, r.Updated, r.Status, r.Chart, r.AppVersion)
+		table.AddRow(r.Name, r.Revision, r.Updated, r.Status, r.Chart, r.AppVersion, r.Namespace)
 	}
 	return output.EncodeTable(out, table)
 }

@@ -26,8 +26,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/pkg/errors"
+	helmtime "helm.sh/helm/v3/pkg/time"
 	"k8s.io/apimachinery/pkg/api/validation"
 	apipath "k8s.io/apimachinery/pkg/api/validation/path"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -68,6 +70,7 @@ func Templates(linter *support.Linter, values map[string]interface{}, namespace 
 	options := chartutil.ReleaseOptions{
 		Name:      "test-release",
 		Namespace: namespace,
+		Time:      helmtime.Timestamp(time.Now()),
 	}
 
 	// lint ignores import-values
@@ -110,7 +113,9 @@ func Templates(linter *support.Linter, values map[string]interface{}, namespace 
 		// These are v3 specific checks to make sure and warn people if their
 		// chart is not compatible with v3
 		linter.RunLinterRule(support.WarningSev, fpath, validateNoCRDHooks(data))
-		linter.RunLinterRule(support.ErrorSev, fpath, validateNoReleaseTime(data))
+
+		// 注释检查字段
+		// linter.RunLinterRule(support.ErrorSev, fpath, validateNoReleaseTime(data))
 
 		// We only apply the following lint rules to yaml files
 		if filepath.Ext(fileName) != ".yaml" || filepath.Ext(fileName) == ".yml" {

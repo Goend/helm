@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gosuri/uitable"
@@ -137,7 +138,7 @@ func getReleaseHistory(rls []*release.Release) (history releaseHistory) {
 	for i := len(rls) - 1; i >= 0; i-- {
 		r := rls[i]
 		c := formatChartname(r.Chart)
-		s := r.Info.Status.String()
+		s := strings.ToUpper(r.Info.Status.String())
 		v := r.Version
 		d := r.Info.Description
 		a := formatAppVersion(r.Chart)

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	helmtime "helm.sh/helm/v3/pkg/time"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/cli-runtime/pkg/resource"
 
@@ -225,6 +226,7 @@ func (u *Upgrade) prepareUpgrade(name string, chart *chart.Chart, vals map[strin
 
 	options := chartutil.ReleaseOptions{
 		Name:      name,
+		Time:      helmtime.Timestamp(time.Now()),
 		Namespace: currentRelease.Namespace,
 		Revision:  revision,
 		IsUpgrade: true,

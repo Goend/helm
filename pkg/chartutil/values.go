@@ -22,6 +22,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/golang/protobuf/ptypes/timestamp"
 	"github.com/pkg/errors"
 	"sigs.k8s.io/yaml"
 
@@ -125,6 +126,7 @@ func ReadValuesFile(filename string) (Values, error) {
 // for the composition of the final values struct
 type ReleaseOptions struct {
 	Name      string
+	Time      *timestamp.Timestamp
 	Namespace string
 	Revision  int
 	IsUpgrade bool
@@ -144,6 +146,7 @@ func ToRenderValues(chrt *chart.Chart, chrtVals map[string]interface{}, options 
 		"Release": map[string]interface{}{
 			"Name":      options.Name,
 			"Namespace": options.Namespace,
+			"Time":      options.Time,
 			"IsUpgrade": options.IsUpgrade,
 			"IsInstall": options.IsInstall,
 			"Revision":  options.Revision,

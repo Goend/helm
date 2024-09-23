@@ -23,6 +23,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -273,9 +274,10 @@ func (cfg *Configuration) getCapabilities() (*chartutil.Capabilities, error) {
 	cfg.Capabilities = &chartutil.Capabilities{
 		APIVersions: apiVersions,
 		KubeVersion: chartutil.KubeVersion{
-			Version: kubeVersion.GitVersion,
-			Major:   kubeVersion.Major,
-			Minor:   kubeVersion.Minor,
+			Version:  kubeVersion.GitVersion,
+			Major:    kubeVersion.Major,
+			Minor:    kubeVersion.Minor,
+			Platform: fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
 		},
 		HelmVersion: chartutil.DefaultCapabilities.HelmVersion,
 	}
@@ -356,6 +358,8 @@ func GetVersionSet(client discovery.ServerResourcesInterface) (chartutil.Version
 	for k := range versionMap {
 		versions = append(versions, k)
 	}
+	// 支持使用低版本 batch 资源
+	versions = append(versions, "batch/v1beta1")
 
 	return chartutil.VersionSet(versions), nil
 }
