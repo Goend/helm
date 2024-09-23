@@ -20,13 +20,15 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/pkg/errors"
+	"gopkg.in/yaml.v2"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/discovery"
@@ -96,6 +98,62 @@ type Configuration struct {
 	Capabilities *chartutil.Capabilities
 
 	Log func(string, ...interface{})
+}
+
+func addV3Schema(itemMap map[interface{}]interface{}) {
+	if apiVersion, ok := itemMap["apiVersion"].(string); ok {
+		if apiVersion != "apiextensions.k8s.io/v1" {
+			fmt.Printf("Only handle crd %d\n", itemMap)
+			return
+		}
+	}
+	spec, ok := itemMap["spec"].(map[interface{}]interface{})
+	if !ok {
+		fmt.Printf("No 'spec' found in %d\n", itemMap)
+		return
+	}
+
+	versions, ok := spec["versions"].([]interface{})
+	if !ok {
+		fmt.Printf("No 'versions' found in %d\n", itemMap)
+		return
+	}
+
+	for _, version := range versions {
+		versionMap, ok := version.(map[interface{}]interface{})
+		if !ok {
+			fmt.Printf("Invalid 'versions' format in %d\n", itemMap)
+			return
+		}
+		if _, hasSchema := versionMap["schema"]; !hasSchema {
+			openAPIV3Schema := yaml.MapSlice{
+				{
+					Key: "openAPIV3Schema",
+					Value: yaml.MapSlice{
+						{
+							Key:   "type",
+							Value: "object",
+						},
+						{
+							Key:   "x-kubernetes-preserve-unknown-fields",
+							Value: true,
+						},
+					},
+				},
+			}
+			versionMap["schema"] = openAPIV3Schema
+		} else {
+			if _, hasV3Schema := versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"]; hasV3Schema {
+				versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"].(map[interface{}]interface{})["x-kubernetes-preserve-unknown-fields"] = true
+				if itemMap["metadata"].(map[interface{}]interface{})["name"].(string) == "cloudproducts.ecp.easystack.cn" {
+					versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["spec"].(map[interface{}]interface{})["x-kubernetes-preserve-unknown-fields"] = true
+					versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["spec"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["acl"].(map[interface{}]interface{})["x-kubernetes-preserve-unknown-fields"] = true
+					versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["status"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["local_meta"].(map[interface{}]interface{})["x-kubernetes-preserve-unknown-fields"] = true
+					versionMap["schema"].(map[interface{}]interface{})["openAPIV3Schema"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["status"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["local_meta"].(map[interface{}]interface{})["properties"].(map[interface{}]interface{})["acl"].(map[interface{}]interface{})["x-kubernetes-preserve-unknown-fields"] = true
+				}
+			}
+		}
+	}
 }
 
 // renderResources renders the templates in a chart
@@ -203,7 +261,80 @@ func (cfg *Configuration) renderResources(ch *chart.Chart, values chartutil.Valu
 
 	for _, m := range manifests {
 		if outputDir == "" {
-			fmt.Fprintf(b, "---\n# Source: %s\n%s\n", m.Name, m.Content)
+			if caps.KubeVersion.String() > "v1.27" {
+				if strings.Contains(m.Content, "apiVersion: extensions/v1beta1") || strings.Contains(m.Content, "apiVersion: policy/v1beta1") ||
+					strings.Contains(m.Content, "apiVersion: batch/v1beta1") || strings.Contains(m.Content, "apiVersion: rbac.authorization.k8s.io/v1beta1") ||
+					strings.Contains(m.Content, "apiVersion: node.k8s.io/v1beta1") || strings.Contains(m.Content, "apiVersion: networking.k8s.io/v1beta1") ||
+					strings.Contains(m.Content, "apiextensions.k8s.io/v1beta1") {
+					name := uuid.New().String()
+					filePath := filepath.Join("/tmp", name)
+					if os.WriteFile(filePath, []byte(m.Content), 0644) != nil {
+						return hs, b, "", errors.Wrapf(err, "failed create tmp file %s to convert", filePath)
+					}
+					defer func() {
+						err := os.Remove(filePath)
+						if err != nil {
+							fmt.Printf("remove %s failed", filePath)
+						}
+					}()
+					convertCmd := exec.Command("kubectl-convert", "-f", filePath)
+					output, err := convertCmd.Output()
+					if err != nil {
+						return hs, b, "", errors.Wrap(err, "failed converting api version which is deleted in k8s")
+					}
+
+					if strings.Contains(m.Content, "apiextensions.k8s.io/v1beta1") {
+						newData := strings.ReplaceAll(string(output), "preserveUnknownFields: true", "preserveUnknownFields: false")
+						var yamlMap map[interface{}]interface{}
+						err := yaml.Unmarshal([]byte(newData), &yamlMap)
+						if err != nil {
+							fmt.Printf("Error parsing YAML: %v\n", err)
+						}
+
+						items, ok := yamlMap["items"].([]interface{})
+						if !ok {
+							addV3Schema(yamlMap)
+						} else {
+							for i, item := range items {
+								itemYAML, err := yaml.Marshal(item)
+								if err != nil {
+									fmt.Printf("Error converting item to YAML in document %d: %v\n", i, err)
+									continue
+								}
+								var itemMap map[interface{}]interface{}
+								err = yaml.Unmarshal([]byte(itemYAML), &itemMap)
+								if err != nil {
+									fmt.Printf("Error parsing item to map in document %d: %v\n", i, err)
+									continue
+								}
+								addV3Schema(itemMap)
+								newItemYAML, err := yaml.Marshal(itemMap)
+								if err != nil {
+									fmt.Printf("Error converting item map to YAML in document %d: %v\n", i, err)
+									continue
+								}
+
+								items[i] = string(newItemYAML)
+
+							}
+							yamlMap["items"] = items
+						}
+
+						newYAML, err := yaml.Marshal(yamlMap)
+						if err != nil {
+							fmt.Printf("Error converting map to YAML: %v\n", err)
+						}
+						output = newYAML
+
+					}
+
+					fmt.Fprintf(b, "---\n# Source: %s\n%s\n", m.Name, string(output))
+				} else {
+					fmt.Fprintf(b, "---\n# Source: %s\n%s\n", m.Name, m.Content)
+				}
+			} else {
+				fmt.Fprintf(b, "---\n# Source: %s\n%s\n", m.Name, m.Content)
+			}
 		} else {
 			newDir := outputDir
 			if useReleaseName {
@@ -277,7 +408,7 @@ func (cfg *Configuration) getCapabilities() (*chartutil.Capabilities, error) {
 			Version:  kubeVersion.GitVersion,
 			Major:    kubeVersion.Major,
 			Minor:    kubeVersion.Minor,
-			Platform: fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
+			Platform: kubeVersion.Platform,
 		},
 		HelmVersion: chartutil.DefaultCapabilities.HelmVersion,
 	}
@@ -358,7 +489,8 @@ func GetVersionSet(client discovery.ServerResourcesInterface) (chartutil.Version
 	for k := range versionMap {
 		versions = append(versions, k)
 	}
-	// 支持使用低版本 batch 资源
+
+	// Compatible with charts that use lower versions of apiersion
 	versions = append(versions, "batch/v1beta1")
 
 	return chartutil.VersionSet(versions), nil
